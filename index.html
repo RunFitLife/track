@@ -182,6 +182,8 @@ textarea{width:100%;min-height:110px;border-radius:10px;border:2px solid var(--l
 .field span{display:block;font-size:13px;font-weight:600;color:var(--muted);margin-bottom:4px}
 .fld,.sea{text-align:left;padding:0 12px;font-size:17px}
 .xbtn{width:40px;height:40px;border-radius:50%;border:2px solid var(--line);background:none;font:600 22px/1 var(--f-body);color:var(--muted);justify-self:center;padding:0}
+.two{display:flex;gap:10px;margin-top:10px}
+.two .btn{flex:1;font-size:15px;padding:0 8px}
 /* motivación */
 .streak{display:inline-block;background:var(--ink);color:var(--bg);border-radius:999px;padding:5px 14px;font-size:14px;font-weight:600;margin:0 0 12px}
 .motiv{font-size:16px;margin:0 0 12px;padding-left:12px;border-left:3px solid var(--blue)}
@@ -786,8 +788,8 @@ function coachMessage(sess,prevList){
   var gap=last?Math.floor((sess.date-last.date)/DAYMS):0;
   if(gap>=10) return {t:'Volver es lo más difícil',x:'Han pasado '+gap+' días y has vuelto. Lo importante hoy era retomar el hábito, y lo has hecho.'};
   var same=null;
-  for(var i=prevList.length-1;i>=0;i--){if(prevList[i].dayId===sess.dayId){same=prevList[i];break}}
-  if(same&&sess.dayId!=='libre'&&same.vol>0&&sess.vol>=same.vol*1.03){
+  for(var i=prevList.length-1;i>=0;i--){if(prevList[i].dayId===sess.dayId&&!prevList[i].short){same=prevList[i];break}}
+  if(same&&!sess.short&&sess.dayId!=='libre'&&same.vol>0&&sess.vol>=same.vol*1.03){
     return {t:'Has movido más que la última vez',x:'Un '+Math.round(100*(sess.vol/same.vol-1))+' % más de volumen que en tu último '+sess.dayName+'. Estás progresando.'};
   }
   if(sess.wk===5) return {t:'Semana de descarga completada',x:'Descansar también es entrenar. Llegarás al siguiente bloque con más fuerza.'};
@@ -920,8 +922,9 @@ function viewHoy(){
   if(stk>=2) h+='<p class="streak">Racha de '+stk+' semanas cumpliendo tu objetivo</p>';
   h+='<p class="motiv">'+esc(todayMessage(day))+'</p>';
   var rcp=weekRecap();if(rcp) h+='<p class="muted small" style="margin:-4px 0 14px">'+esc(rcp)+'</p>';
+  h+=backupReminder();
   h+=coachBanner();
-  if(!S.active) h+='<button class="btn" data-a="start" data-id="'+day.id+'">Empezar entreno</button><button class="btn ghost" style="margin-top:10px" data-a="startFree">Entreno libre</button>';
+  if(!S.active) h+='<button class="btn" data-a="start" data-id="'+day.id+'">Empezar entreno</button><button class="btn ghost" style="margin-top:10px" data-a="startFree">Entreno libre</button><div class="two"><button class="btn ghost" data-a="shortOpen">Tengo poco tiempo</button><button class="btn ghost" data-a="painOpen">Me duele algo</button></div>';
   h+='<h2 class="h2">Ejercicios de hoy</h2>'+exRows(day);
   h+='<h2 class="h2">¿Prefieres otro día?</h2><div class="chips">';
   S.plan.forEach(function(d,i){h+='<button class="chip" data-a="pickDay" data-i="'+i+'" aria-pressed="'+(i===S.cursor)+'">'+esc(d.name)+'</button>'});
@@ -1012,7 +1015,7 @@ function viewAjustes(){
   h+='<div class="list"><div class="row">'+plate(lvlColor(P.level),34)+'<div class="grow"><div class="t">'+esc(lvlName(P.level))+', '+esc(goalName(P.goal).toLowerCase())+'</div><div class="sub">'+P.days+' días, '+P.mins+' min, '+esc(equipName(P.equip).toLowerCase())+(P.avoid.length?'. Cuidando: '+P.avoid.map(function(a){return AVOID.filter(function(x){return x.v===a})[0].n.toLowerCase()}).join(', '):'')+'</div></div></div></div>';
   h+='<div class="stack" style="margin-top:10px"><button class="btn ghost" data-a="editProfile">Cambiar mis datos y rehacer la rutina</button></div>';
   h+=avisosHtml();
-  h+='<h2 class="h2">Copia de seguridad</h2><p class="muted small">Tus datos se guardan solo en este navegador. Copia este texto y guárdalo (en una nota o un correo) para recuperarlos si cambias de móvil.</p>';
+  h+='<h2 class="h2">Copia de seguridad</h2><p class="muted small">Tus datos se guardan solo en este navegador. Guarda una copia en tu móvil o en la nube para recuperarlos si cambias de móvil o borras los datos del navegador.</p>'+lastBackupLine()+'<div class="stack"><button class="btn" data-a="shareBackup">Guardar copia</button></div><p class="muted small" style="margin-top:10px">Si no funciona, copia el texto de abajo y guárdalo en una nota o un correo.</p>';
   if(!storageOK) h+='<p class="small" style="color:var(--red)">Este navegador no permite guardar datos: al cerrar la página se perderán. Haz copia de seguridad.</p>';
   h+='<textarea id="bk" readonly aria-label="Copia de seguridad">'+esc(backupJson())+'</textarea>';
   h+='<div class="stack" style="margin-top:8px"><button class="btn ghost" data-a="copyBackup">Copiar copia de seguridad</button></div>';
@@ -1074,7 +1077,7 @@ function viewWorkout(){
     h+='<label class="notelab" for="n-'+en.exId+'">Nota de este ejercicio</label><textarea class="note" id="n-'+en.exId+'" data-i="note" data-id="'+en.exId+'" rows="2" placeholder="Molestias, ajustes de la máquina, sensaciones…">'+esc(S.notes[en.exId]||'')+'</textarea>';
     h+='</section>';
   });
-  h+='<div class="stack" style="margin-top:22px"><button class="btn ghost" data-a="addActive">Añadir ejercicio</button><button class="btn" data-a="finish">Terminar entreno</button><button class="btn quiet" data-a="discard">Descartar entreno</button></div>';
+  h+='<div class="stack" style="margin-top:22px"><button class="btn ghost" data-a="addActive">Añadir ejercicio</button><button class="btn ghost" data-a="painOpen">Me duele algo</button><button class="btn" data-a="finish">Terminar entreno</button><button class="btn quiet" data-a="discard">Descartar entreno</button></div>';
   h+='<div style="height:'+(ui.rest?90:0)+'px"></div>';
   return h;
 }
@@ -1170,6 +1173,28 @@ function sheetHtml(){
     b+='<div class="chips" style="margin-top:10px">'+['todos'].concat(Object.keys(G)).map(function(g){return '<button class="chip" data-a="pickGroup" data-g="'+g+'" aria-pressed="'+(sh.g===g)+'">'+(g==='todos'?'Todos':G[g])+'</button>'}).join('')+'</div>';
     b+='<div class="list" id="picklist" style="margin-top:10px">'+pickListHtml(sh)+'</div>';
     b+='<button class="btn quiet" style="margin-top:10px" data-a="closeSheet">Cerrar</button>';
+  }
+  if(sh.type==='short'){
+    var dy=S.plan.filter(function(x){return x.id===sh.day})[0];
+    b+='<h2>Tengo poco tiempo</h2><p class="muted">Elige cuánto tiempo tienes y te dejo los ejercicios más importantes de '+esc(dy?dy.name:'hoy')+'. El core se mantiene al final si cabe.</p><div class="list">';
+    [20,30,45].forEach(function(m){
+      var pk=dy?shortPick(dy,m):[];
+      b+='<button class="row" data-a="startShort" data-m="'+m+'"><div class="grow"><div class="t">'+m+' minutos</div><div class="sub">'+pk.length+' de '+(dy?dy.items.length:0)+' ejercicios</div></div></button>';
+    });
+    b+='</div><button class="btn quiet" style="margin-top:10px" data-a="closeSheet">Cancelar</button>';
+  }
+  if(sh.type==='pain'){
+    if(!sh.zone){
+      b+='<h2>Me duele algo</h2><p class="muted">¿Qué zona te molesta? Cambiaré los ejercicios que la cargan por otros del mismo grupo muscular y dejaré anotada la molestia.</p><div class="list">'+
+        Object.keys(ZONAS).map(function(z){return '<button class="row" data-a="painZone" data-z="'+z+'"><div class="grow"><div class="t">'+ZONAS[z]+'</div></div></button>'}).join('')+'</div>'+
+        '<p class="muted small" style="margin-top:12px">Si el dolor es fuerte, aparece de repente o no mejora, deja de entrenar esa zona y consulta con un profesional.</p><button class="btn quiet" data-a="closeSheet">Cancelar</button>';
+    }else{
+      var zz=sh.zone,pn=countAffected(zz,'plan'),an=S.active?countAffected(zz,'active'):0;
+      b+='<h2>'+ZONAS[zz]+'</h2><p class="muted">Elige dónde quieres el cambio. Podrás deshacerlo justo después.</p><div class="stack">';
+      if(S.active) b+='<button class="btn" data-a="painApply" data-scope="active">Solo en el entreno de hoy ('+an+' '+plural(an,'ejercicio','ejercicios')+')</button>';
+      b+='<button class="btn'+(S.active?' ghost':'')+'" data-a="painApply" data-scope="plan">En toda mi rutina y evitar esta zona ('+pn+' '+plural(pn,'ejercicio','ejercicios')+')</button>';
+      b+='<button class="btn quiet" data-a="closeSheet">Cancelar</button></div><p class="muted small" style="margin-top:12px">Si el dolor es fuerte, aparece de repente o no mejora, consulta con un profesional.</p>';
+    }
   }
   if(sh.type==='legal'){
     b+=legalHtml();
@@ -1291,6 +1316,81 @@ function legalHtml(){
     '<button class="btn" style="margin-top:12px" data-a="closeSheet">Entendido</button>';
 }
 
+/* ---------- copias de seguridad, sesión corta y molestias ---------- */
+function backupReminder(){
+  if(S.sessions.length<3) return '';
+  var now=Date.now(),last=S.lastBackup||0;
+  if(now-last<21*DAYMS) return '';
+  if(S.backupSnooze&&now-S.backupSnooze<7*DAYMS) return '';
+  return '<div class="coach" style="border-left-color:var(--yellow)"><div class="coach-top"><div><b>Haz una copia de seguridad</b></div></div><p>'+(last?'Hace '+Math.floor((now-last)/DAYMS)+' días de tu última copia. ':'Aún no has hecho ninguna copia. ')+'Si cambias de móvil o borras los datos del navegador, perderías tu historial.</p><div class="ex-actions"><button class="btn sm" data-a="shareBackup">Guardar copia</button><button class="btn ghost sm" data-a="snoozeBackup">Más tarde</button></div></div>';
+}
+function lastBackupLine(){
+  var l=S.lastBackup;
+  return '<p class="small" style="margin:8px 0">'+(l?'Última copia: hace '+Math.floor((Date.now()-l)/DAYMS)+' días.':'Aún no has hecho ninguna copia.')+'</p>';
+}
+function downloadFile(name,text){
+  try{
+    var blob=new Blob([text],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');
+    a.href=url;a.download=name;document.body.appendChild(a);a.click();document.body.removeChild(a);
+    setTimeout(function(){URL.revokeObjectURL(url)},1500);
+    return true;
+  }catch(e){return false}
+}
+
+/* tengo poco tiempo: se queda con los ejercicios más importantes que caben */
+function shortPick(day,minutes){
+  var ms=day.items.map(function(it,i){var cp=coachPlanItem(it,i);return (cp.sets*(it.t?40:45)+cp.sets*it.rest*0.9+60)/60});
+  var coreIdx=-1;
+  day.items.forEach(function(it,i){if(coreIdx<0&&BY[it.ex].g==='core') coreIdx=i});
+  var budget=minutes,chosen=[],total=0;
+  if(coreIdx>=0&&ms[coreIdx]<=minutes/4) budget-=ms[coreIdx];else coreIdx=-1;
+  day.items.forEach(function(it,i){
+    if(i===coreIdx) return;
+    if(total+ms[i]<=budget){chosen.push(i);total+=ms[i]}
+  });
+  if(!chosen.length&&day.items.length) chosen.push(coreIdx===0?1:0);
+  if(coreIdx>=0) chosen.push(coreIdx);
+  return chosen.filter(function(v,i,a){return v!==undefined&&a.indexOf(v)===i}).sort(function(a,b){return a-b});
+}
+
+/* me duele algo: cambia los ejercicios que cargan esa zona */
+var ZONAS={h:'Hombro',r:'Rodilla',e:'Espalda baja'};
+function altFor(exId,P,flag,taken){
+  var ex=BY[exId],avoid=P.avoid.slice();
+  if(avoid.indexOf(flag)<0) avoid.push(flag);
+  var list=EX.filter(function(e){
+    return e.g===ex.g&&e.id!==exId&&taken.indexOf(e.id)<0&&e.eq<=P.equip&&e.lvl<=P.level&&!blocked(e,P)&&!e.av.split('').some(function(f){return avoid.indexOf(f)>-1});
+  }).sort(function(a,b){
+    var sa=(a.p===ex.p?0:2)+(a.c===ex.c?0:1)+(a.pr?0:0.5),sb=(b.p===ex.p?0:2)+(b.c===ex.c?0:1)+(b.pr?0:0.5);
+    return sa-sb||a.lvl-b.lvl;
+  });
+  return list[0]||null;
+}
+function countAffected(flag,scope){
+  var n=0;
+  if(scope==='plan') S.plan.forEach(function(d){d.items.forEach(function(it){if(BY[it.ex]&&BY[it.ex].av.indexOf(flag)>-1) n++})});
+  else if(S.active) S.active.entries.forEach(function(en){if(BY[en.exId]&&BY[en.exId].av.indexOf(flag)>-1&&!en.sets.some(function(s){return s.done})) n++});
+  return n;
+}
+function painNote(id,z){
+  var stamp=fmtDate(Date.now())+': molestia en '+ZONAS[z].toLowerCase(),cur=S.notes[id]||'';
+  if(cur.indexOf(stamp)<0) S.notes[id]=cur?cur+'\n'+stamp:stamp;
+}
+function painActive(z,changed,stay){
+  if(!S.active) return;
+  S.active.entries.forEach(function(en,i){
+    var ex=BY[en.exId];
+    if(!ex||ex.av.indexOf(z)<0) return;
+    if(en.sets.some(function(s){return s.done})){stay.push(ex.n);return}
+    var alt=altFor(en.exId,S.profile,z,S.active.entries.map(function(x){return x.exId}));
+    if(!alt){stay.push(ex.n);return}
+    var p=prescribe(alt,i,S.profile);
+    painNote(en.exId,z);
+    S.active.entries[i]=makeEntry({ex:alt.id,sets:p.sets,reps:p.reps,rest:p.rest,t:!!p.t,rir:p.rir},i);
+    changed.push(ex.n+' por '+alt.n);
+  });
+}
+
 function render(){
   var v=$('#view'),nav=$('#nav');
   if(!S.profile||ui.wiz){v.innerHTML=viewWizard();nav.hidden=true}
@@ -1366,7 +1466,7 @@ function finishWorkout(){
     else if(avg<rg[0]) fb.push({exId:en.exId,k:'low'});
   });
   var cs=coachState();
-  var sess={id:Date.now(),date:Date.now(),dayId:a.dayId,dayName:a.dayName,dur:Math.round((Date.now()-a.start)/1000),entries:entries,vol:vol,setsN:setsN,prs:prs,fb:fb,wk:cs.n,block:cs.block};
+  var sess={id:Date.now(),date:Date.now(),dayId:a.dayId,dayName:a.dayName,dur:Math.round((Date.now()-a.start)/1000),entries:entries,vol:vol,setsN:setsN,prs:prs,fb:fb,wk:cs.n,block:cs.block,short:!!a.short};
   var prevList=S.sessions.slice();
   S.sessions.push(sess);
   var idx=S.plan.findIndex(function(d){return d.id===a.dayId});
@@ -1414,6 +1514,66 @@ var actions={
   },
   rirInfo:function(){ui.sheet={type:'rir'};render()},
   legal:function(){ui.sheet={type:'legal'};render()},
+  shareBackup:function(){
+    var json=backupJson(),name='runfitlife-copia-'+new Date().toISOString().slice(0,10)+'.json';
+    var ok=function(){S.lastBackup=Date.now();save();render();toast('Copia guardada')};
+    var tryDownload=function(){if(downloadFile(name,json)) ok();else toast('No he podido guardar la copia: usa "Copiar copia de seguridad"')};
+    var fallback=function(){
+      if(navigator.share){
+        navigator.share({title:'Copia de RunFitLife',text:json}).then(ok).catch(function(e){if(!(e&&e.name==='AbortError')) tryDownload()});
+        return;
+      }
+      tryDownload();
+    };
+    try{
+      var file=new File([json],name,{type:'application/json'});
+      if(navigator.canShare&&navigator.canShare({files:[file]})){
+        navigator.share({files:[file],title:'Copia de RunFitLife'}).then(ok).catch(function(e){if(!(e&&e.name==='AbortError')) fallback()});
+        return;
+      }
+    }catch(e){}
+    fallback();
+  },
+  snoozeBackup:function(){S.backupSnooze=Date.now();save();render()},
+  shortOpen:function(){
+    var day=S.plan[S.cursor]||S.plan[0];
+    ui.sheet={type:'short',day:day.id};render();
+  },
+  startShort:function(d){
+    var day=S.plan.filter(function(x){return x.id===ui.sheet.day})[0];if(!day||S.active) return;
+    var pk=shortPick(day,+d.m);
+    S.active={dayId:day.id,dayName:day.name+' (corto)',short:true,start:Date.now(),entries:pk.map(function(i){return makeEntry(day.items[i],i)})};
+    ui.sheet=null;ui.working=true;ui.rest=null;save();render();window.scrollTo(0,0);
+    toast('Sesión de '+d.m+' min: '+pk.length+' de '+day.items.length+' ejercicios');
+  },
+  painOpen:function(){ui.sheet={type:'pain',zone:null};render()},
+  painZone:function(d){ui.sheet.zone=d.z;render()},
+  painApply:function(d){
+    var z=ui.sheet.zone,P=S.profile,changed=[],stay=[];
+    var snap=JSON.stringify({plan:S.plan,avoid:P.avoid,custom:!!S.customPlan,notes:S.notes,active:S.active});
+    if(d.scope==='plan'){
+      if(P.avoid.indexOf(z)<0) P.avoid.push(z);
+      S.plan.forEach(function(day){
+        day.items.forEach(function(it,i){
+          var ex=BY[it.ex];
+          if(!ex||ex.av.indexOf(z)<0) return;
+          var alt=altFor(it.ex,P,z,day.items.map(function(x){return x.ex}));
+          if(!alt){stay.push(ex.n);return}
+          var p=prescribe(alt,i,P);
+          painNote(it.ex,z);
+          changed.push(ex.n+' por '+alt.n);
+          it.ex=alt.id;it.sets=p.sets;it.reps=p.reps;it.rest=p.rest;it.t=!!p.t;it.rir=p.rir;
+        });
+      });
+      S.customPlan=true;
+    }
+    painActive(z,d.scope==='plan'?[]:changed,d.scope==='plan'?[]:stay);
+    ui.sheet=null;save();render();
+    toast((changed.length?'Cambiados '+changed.length+' '+plural(changed.length,'ejercicio','ejercicios')+' que cargan '+ZONAS[z].toLowerCase():'No había ejercicios que cambiar')+(stay.length?'. Sin alternativa: '+stay.length:''),{label:'Deshacer',fn:function(){
+      var o=JSON.parse(snap);S.plan=o.plan;S.profile.avoid=o.avoid;S.customPlan=o.custom;S.notes=o.notes;S.active=o.active;save();render();
+    }});
+  },
+
   toggleSetting:function(d){
     if(!S.settings) S.settings={sound:true,vibrate:true};
     S.settings[d.k]=!(S.settings[d.k]!==false);
@@ -1619,7 +1779,7 @@ var actions={
   copyBackup:function(){
     var ta=$('#bk'),txt=backupJson();
     var fallback=function(){try{ta.focus();ta.select();var ok=document.execCommand('copy');toast(ok?'Copia lista para pegar':'Selecciona el texto y cópialo a mano')}catch(e){toast('Selecciona el texto y cópialo a mano')}};
-    if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(function(){toast('Copia lista para pegar')},fallback);
+    if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(function(){S.lastBackup=Date.now();save();toast('Copia lista para pegar')},fallback);
     else fallback();
   },
   importBackup:function(){
